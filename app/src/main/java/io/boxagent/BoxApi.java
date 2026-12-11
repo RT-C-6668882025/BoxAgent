@@ -28,11 +28,30 @@ final class BoxApi {
   StatFs disk=new StatFs(c.getFilesDir().getPath());
   return new JSONObject().put("model",Build.MODEL).put("android",Build.VERSION.RELEASE).put("api",Build.VERSION.SDK_INT).put("abi",new JSONArray(Arrays.asList(Build.SUPPORTED_ABIS))).put("memoryFreeMiB",m.availMem/1048576).put("memoryTotalMiB",m.totalMem/1048576).put("diskFreeMiB",disk.getAvailableBytes()/1048576).put("diskTotalMiB",disk.getTotalBytes()/1048576).put("uptimeSeconds",SystemClock.elapsedRealtime()/1000).put("agentCpuPercentOneCore",cpu<0?JSONObject.NULL:Math.round(cpu*10)/10.0).put("address",RuntimeService.address);
  }
+ final Set<String> launchGrants=java.util.concurrent.ConcurrentHashMap.newKeySet();
+ JSONObject autoLaunch(String pkg)throws Exception{
+  if(closed||!launchGrants.contains(pkg))throw new LanHttp.Failure(403,"该应用未授权自动启动");
+  PackageManager pm=c.getPackageManager();
+  Intent intent=pm.getLeanbackLaunchIntentForPackage(pkg);
+  if(intent==null)intent=pm.getLaunchIntentForPackage(pkg);
+  if(intent==null)throw new LanHttp.Failure(404,"应用无法启动");
+  c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  log("自动启动请求 "+pkg);
+  JSONObject reply=obj("requested",true).put("package",pkg);
+  for(int i=0;i<8;i++){
+   Controls service=Controls.current;
+   if(closed||!Controls.available()||service==null)break;
+   android.view.accessibility.AccessibilityNodeInfo window=service.getRootInActiveWindow();
+   if(window!=null)try{if(pkg.contentEquals(String.valueOf(window.getPackageName())))return reply.put("verification","已观测到目标应用位于前台");}finally{window.recycle();}
+   Thread.sleep(175);
+  }
+  return reply.put("verification","启动请求已提交，未确认前台状态");
+ }
  JSONArray apps()throws Exception{
   Intent query=new Intent(Intent.ACTION_MAIN);PackageManager pm=c.getPackageManager();Map<String,JSONObject> results=new TreeMap<>();
   for(String category:new String[]{Intent.CATEGORY_LAUNCHER,Intent.CATEGORY_LEANBACK_LAUNCHER}){
    query.addCategory(category);for(ResolveInfo info:pm.queryIntentActivities(query,0)){String pkg=info.activityInfo.packageName;
-    if(info.activityInfo.exported)results.put(pkg,new JSONObject().put("package",pkg).put("label",info.loadLabel(pm).toString()));}query.removeCategory(category);
+    if(info.activityInfo.exported)results.put(pkg,new JSONObject().put("package",pkg).put("label",info.loadLabel(pm).toString()).put("autoLaunch",launchGrants.contains(pkg)));}query.removeCategory(category);
   }return new JSONArray(results.values());
  }
  JSONArray usb()throws Exception{JSONArray found=new JSONArray();UsbManager m=c.getSystemService(UsbManager.class);if(m!=null)for(UsbDevice d:m.getDeviceList().values())found.put(new JSONObject().put("vendor",d.getVendorId()).put("product",d.getProductId()).put("permission",m.hasPermission(d)));return found;}
@@ -60,6 +79,12 @@ final class BoxApi {
   switch(path){
    case "/api/status":result=status();break;
    case "/api/apps":result=apps();break;
+   case "/api/launch/grant":{
+    String pkg=b.getString("package");
+    if(b.getBoolean("allow")){boolean known=false;JSONArray available=apps();for(int i=0;i<available.length();i++)if(pkg.equals(available.getJSONObject(i).getString("package")))known=true;
+     if(!known)throw new LanHttp.Failure(404,"没有找到可启动应用");launchGrants.add(pkg);
+    }else launchGrants.remove(pkg);
+    result=obj("allowed",launchGrants.contains(pkg));log("自动启动授权变更 "+pkg);break;}
    case "/api/launch":{
     String pkg=b.getString("package");PackageManager pm=c.getPackageManager();Intent intent=pm.getLeanbackLaunchIntentForPackage(pkg);if(intent==null)intent=pm.getLaunchIntentForPackage(pkg);
     if(intent==null)throw new LanHttp.Failure(404,"应用无法启动");c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));log("请求启动 "+pkg);result=obj("requested",true);break;}
@@ -87,7 +112,7 @@ final class BoxApi {
    case "/api/profiles":result=agent.profiles();break;
    case "/api/task":result=agent.submit(b);break;
    case "/api/tasks":result=agent.tasks();break;
-   case "/api/stop":schedules.clear();agent.stop();Controls.armed=false;Capture.stop();log("紧急停止 AI 任务");result=obj("stopped",true);break;
+   case "/api/stop":launchGrants.clear();schedules.clear();agent.stop();Controls.armed=false;Capture.stop();log("紧急停止 AI 任务");result=obj("stopped",true);break;
    case "/api/mcp-token":result=obj("token",mcpKeys.issue(now));break;
    case "/mcp":return agent.mcp(b);
    default:throw new LanHttp.Failure(404,"接口不存在");

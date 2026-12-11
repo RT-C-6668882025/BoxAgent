@@ -21,7 +21,7 @@ async function status(){const s=await api('status');connected(true);el('model').
  metric('可用存储',(s.diskFreeMiB/1024).toFixed(1)+' / '+(s.diskTotalMiB/1024).toFixed(1)+' GiB');metric('盒子运行时间',Math.floor(s.uptimeSeconds/3600)+' 小时 '+Math.floor(s.uptimeSeconds/60)%60+' 分');
  metric('Agent CPU · 单核',s.agentCpuPercentOneCore===null?'采样中':s.agentCpuPercentOneCore+'%');metric('局域网地址',s.address);}
 async function devices(){await status();await tv();const [apps,caps,usb]=await Promise.all(['apps','capabilities','usb'].map(k=>api(k)));
- clean(el('apps'));for(const a of apps)row(el('apps'),a.label+' · '+a.package,button('启动',async()=>{await api('launch',{package:a.package});note('已提交启动请求');}));
+ clean(el('apps'));for(const a of apps)row(el('apps'),a.label+' · '+a.package,button('启动',async()=>{await api('launch',{package:a.package});note('已提交启动请求');}),button(a.autoLaunch?'撤销 AI 启动':'允许 AI 启动',async()=>{await api('launch/grant',{package:a.package,allow:!a.autoLaunch});await devices();}));
  clean(el('caps'));for(const [k,v] of Object.entries(caps))row(el('caps'),k+' · '+(v===true?'支持':v===false?'未声明支持':v));
  el('usb').textContent=usb.length?'USB 设备 · '+usb.map(d=>d.vendor+':'+d.product).join('，'):'未发现 USB 设备';}
 async function profiles(){const p=await api('profiles'),old=el('active').value;clean(el('active'));for(const name of p)el('active').append(new Option(name,name));if(p.includes(old))el('active').value=old;const backup=el('backup'),saved=backup.value;clean(backup);backup.append(new Option('不切换',''));for(const name of p)backup.append(new Option(name,name));if(p.includes(saved))backup.value=saved;}
