@@ -1,0 +1,41 @@
+package io.boxagent;
+import android.app.*;
+import android.os.*;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.widget.*;
+import com.google.zxing.*;
+import com.google.zxing.common.BitMatrix;
+public final class Main extends Activity {
+ private final Handler handler=new Handler();
+ private String last="";
+ private void start(String action){startForegroundService(new Intent(this,RuntimeService.class).setAction(action));}
+ @Override public void onCreate(Bundle b){
+  super.onCreate(b);setContentView(R.layout.main);
+  getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+  findViewById(R.id.capture).setOnClickListener(v->{if(Capture.active()){Capture.stop();return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(),41);}catch(Exception e){toast("系统未提供屏幕共享授权入口");}});
+  findViewById(R.id.control).setOnClickListener(v->{if(Controls.available()){Controls.armed=false;toast("远程操作已停止");return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}if(Controls.current==null){try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){toast("系统未提供无障碍设置入口");}return;}
+   new AlertDialog.Builder(this).setMessage("允许已配对的手机读取当前应用界面并执行手势？").setNegativeButton("取消",null).setPositiveButton("允许",(d,w)->{Controls.armed=true;toast("已允许远程操作");}).show();});
+  findViewById(R.id.start).setOnClickListener(v->start("start"));
+  findViewById(R.id.stop).setOnClickListener(v->{getSharedPreferences("box",0).edit().putBoolean("enabled",false).commit();stopService(new Intent(this,RuntimeService.class));});
+  findViewById(R.id.restart).setOnClickListener(v->start("restart"));
+  findViewById(R.id.wipe).setOnClickListener(v->new AlertDialog.Builder(this).setMessage("删除模型密钥和配置，撤销已配对的手机？").setPositiveButton("清除",(d,w)->start("wipe")).setNegativeButton("取消",null).show());
+  if(getSharedPreferences("box",0).getBoolean("enabled",true))start("start");
+ }
+ private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+ @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);
+  if(req==41&&result==RESULT_OK&&data!=null&&!RuntimeService.address.isEmpty())try{Capture.begin(this,getSystemService(android.media.projection.MediaProjectionManager.class).getMediaProjection(result,data));toast("共享已开启，按 Home 可回到电视桌面");}catch(Exception e){toast("固件未能开启屏幕共享");}}
+ private final Runnable update=new Runnable(){public void run(){
+  String url=RuntimeService.address;
+  TextView status=findViewById(R.id.status);String message=RuntimeService.message;if(!message.contentEquals(status.getText()))status.setText(message);
+  if(!last.equals(url)){last=url;ImageView view=findViewById(R.id.qr);view.setImageBitmap(null);
+   if(!url.isEmpty())try{
+    BitMatrix matrix=new MultiFormatWriter().encode(url,BarcodeFormat.QR_CODE,360,360);
+    int[] pixels=new int[360*360];for(int y=0;y<360;y++)for(int x=0;x<360;x++)pixels[y*360+x]=matrix.get(x,y)?0xff000000:0xffffffff;
+    view.setImageBitmap(Bitmap.createBitmap(pixels,360,360,Bitmap.Config.ARGB_8888));
+   }catch(Exception e){view.setContentDescription("二维码生成失败，请在手机输入屏幕上的地址");}}
+  handler.postDelayed(this,700);
+ }};
+ @Override public void onResume(){super.onResume();update.run();}
+ @Override public void onPause(){handler.removeCallbacks(update);super.onPause();}
+}

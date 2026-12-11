@@ -1,0 +1,58 @@
+name: Android
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BoxAgent-debug
+          path: app/build/outputs/apk/debug/*.apk
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Sign and inspect APK
+        env:
+          BOX_KEYSTORE_B64: ${{ secrets.BOX_KEYSTORE_B64 }}
+          BOX_STORE_PASSWORD: ${{ secrets.BOX_STORE_PASSWORD }}
+        run: |
+          set -eu
+          : "${BOX_KEYSTORE_B64:?Release signing key missing}"
+          : "${BOX_STORE_PASSWORD:?Release password missing}"
+          export BOX_KEYSTORE="$RUNNER_TEMP/release.p12"
+          trap 'rm -f "$BOX_KEYSTORE"' EXIT
+          umask 077
+          printf '%s' "$BOX_KEYSTORE_B64" | base64 -d > "$BOX_KEYSTORE"
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk BoxAgent.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs BoxAgent.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging BoxAgent.apk
+          sha256sum BoxAgent.apk > SHA256SUMS
+      - name: Publish signed assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" BoxAgent.apk SHA256SUMS --verify-tag --generate-notes

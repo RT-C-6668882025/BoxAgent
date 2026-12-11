@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'io.boxagent'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.boxagent'
+        minSdk 28
+        targetSdk 28
+        versionCode 3
+        versionName '0.1.2'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    signingConfigs {
+        if (System.getenv('BOX_KEYSTORE')) {
+            production {
+                storeFile file(System.getenv('BOX_KEYSTORE'))
+                storePassword System.getenv('BOX_STORE_PASSWORD')
+                keyAlias 'boxagent'
+                keyPassword System.getenv('BOX_STORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes { release { if (signingConfigs.findByName('production')) signingConfig signingConfigs.production } }
+}
+dependencies {
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+    implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'
+    implementation 'com.google.zxing:core:3.5.3'
+    testImplementation 'org.json:json:20240303'
+    testImplementation 'junit:junit:4.13.2'
+}
