@@ -18,6 +18,10 @@
 
 Actions 的发布 job 在 v 开头的 tag 上运行。GitHub Secrets 名为 BOX_KEYSTORE_B64 和 BOX_STORE_PASSWORD。私钥及密码保存在独立的私密备份中，不应提交。更新版本保留 applicationId 和签名密钥，递增 versionCode。模拟器接口测试运行 `python tools/emulator_smoke.py`，需要已安装本 APK 的独占测试模拟器和真实局域网网卡。发布证书与每台盒子自己的 HTTPS 证书相互独立。
 
+## 问题与解决记录
+
+[查看排查过程和修复结果](docs/TROUBLESHOOTING.md)，包括手机扫码后连接被关闭，以及电视端重复刷新状态文字。
+
 ## 文档
 - PRD.md：完整产品需求与最终验收。
 - ROADMAP.md：各模块完成度与剩余工作。
