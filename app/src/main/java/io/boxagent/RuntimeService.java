@@ -71,6 +71,7 @@ public final class RuntimeService extends Service {
    if(bound!=null)info+="局域网 "+url(bound)+"\n";
    if(vpnBound!=null)info+="远程扫码 "+url(vpnBound)+"\n";
    else if(enabled&&vpn==null)info+="等待 Tailscale 的 100.x 地址，当前二维码仅限局域网\n";
+   if(TvLink.enabled)TvLink.status();
    api.sample();api.schedules.tick();
    LanHttp active=vpnServer!=null?vpnServer:server;
    message=info+"配对码  "+api.pairing.code(SystemClock.elapsedRealtime())+"\n首次连接请核对证书 SHA-256\n"+vault.fingerprint.substring(0,32)+"\n"+vault.fingerprint.substring(32)
@@ -78,6 +79,7 @@ public final class RuntimeService extends Service {
   }catch(Exception e){reset();message="服务启动失败 · "+e.getClass().getSimpleName();}
  }
  private synchronized void reset(){
+  TvLink.stop();
   if(api!=null)api.close();
   if(server!=null)server.close();
   if(vpnServer!=null)vpnServer.close();

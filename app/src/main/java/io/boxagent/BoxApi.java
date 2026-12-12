@@ -124,7 +124,7 @@ final class BoxApi {
    case "/api/profiles":result=agent.profiles();break;
    case "/api/task":result=agent.submit(b);break;
    case "/api/tasks":result=agent.tasks();break;
-   case "/api/stop":SystemAccess.cancel();launchGrants.clear();schedules.clear();agent.stop();Controls.armed=false;Capture.stop();log("紧急停止 AI 任务");result=obj("stopped",true);break;
+   case "/api/stop":TvLink.stop();SystemAccess.cancel();launchGrants.clear();schedules.clear();agent.stop();Controls.armed=false;Capture.stop();log("紧急停止 AI 任务");result=obj("stopped",true);break;
    case "/api/mcp-token":result=obj("token",mcpKeys.issue(now));break;
    case "/mcp":return agent.mcp(b);
    default:throw new LanHttp.Failure(404,"接口不存在");

@@ -6,8 +6,8 @@ android {
         applicationId 'io.boxagent'
         minSdk 28
         targetSdk 28
-        versionCode 7
-        versionName '0.3.0'
+        versionCode 8
+        versionName '0.3.1'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
     signingConfigs {

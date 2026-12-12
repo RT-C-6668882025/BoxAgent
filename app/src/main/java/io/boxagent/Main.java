@@ -11,7 +11,27 @@ public final class Main extends Activity {
  private String last="";
  private void start(String action){startForegroundService(new Intent(this,RuntimeService.class).setAction(action));}
  @Override public void onCreate(Bundle b){
-  super.onCreate(b);setContentView(R.layout.main);
+  super.onCreate(b);
+  android.content.SharedPreferences prefs=getSharedPreferences("box",0);
+  boolean phoneDefault=!prefs.contains("enabled")&&getPackageManager().hasSystemFeature("android.hardware.touchscreen");
+  if("phone".equals(prefs.getString("role",phoneDefault?"phone":"tv"))){
+   startActivity(new Intent(this,Phone.class));finish();return;
+  }
+  setContentView(R.layout.main);
+  findViewById(R.id.phoneMode).setOnClickListener(v->{
+   prefs.edit().putString("role","phone").putBoolean("enabled",false).commit();
+   stopService(new Intent(this,RuntimeService.class));
+   startActivity(new Intent(this,Phone.class));finish();
+  });
+  findViewById(R.id.mobileLink).setOnClickListener(v->{
+   if(TvLink.enabled){TvLink.stop();return;}
+   if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}
+   new AlertDialog.Builder(this).setTitle("允许一台手机跨网遥控")
+    .setMessage("使用 EMQX 公共测试中转传输加密指令和画面。中转可见连接与流量信息。配对码 3 分钟有效，请勿分享。配对后最长 30 天，重启服务或关闭即撤销。")
+    .setNegativeButton("取消",null).setPositiveButton("显示配对码",(d,w)->{
+     try{TvLink.start();}catch(Exception e){TvLink.stop();toast("无法启动手机配对");}
+    }).show();
+  });
   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
   findViewById(R.id.capture).setOnClickListener(v->{if(Capture.active()){Capture.stop();return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(),41);}catch(Exception e){toast("系统未提供屏幕共享授权入口");}});
   findViewById(R.id.control).setOnClickListener(v->{if(Controls.available()){Controls.armed=false;toast("远程操作已停止");return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}if(Controls.current==null){try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){toast("系统未提供无障碍设置入口");}return;}
@@ -43,8 +63,11 @@ public final class Main extends Activity {
  @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);
   if(req==41&&result==RESULT_OK&&data!=null&&!RuntimeService.address.isEmpty())try{Capture.begin(this,getSystemService(android.media.projection.MediaProjectionManager.class).getMediaProjection(result,data));toast("共享已开启，按 Home 可回到电视桌面");}catch(Exception e){toast("固件未能开启屏幕共享");}}
  private final Runnable update=new Runnable(){public void run(){
-  String url=RuntimeService.address;
-  TextView status=findViewById(R.id.status);String message=RuntimeService.message;if(!message.contentEquals(status.getText()))status.setText(message);
+  if(isFinishing())return;
+  String linkStatus=TvLink.status();
+  String url=TvLink.enabled?TvLink.qr:RuntimeService.address;
+  ((Button)findViewById(R.id.mobileLink)).setText(TvLink.enabled?"关闭手机遥控并撤销配对":"手机扫码遥控");
+  TextView status=findViewById(R.id.status);String message=TvLink.enabled?linkStatus+"\n"+(url.isEmpty()?"手机可用移动数据访问":"请用手机 BoxAgent 扫码，勿分享配对码"):RuntimeService.message;if(!message.contentEquals(status.getText()))status.setText(message);
   if(!last.equals(url)){last=url;ImageView view=findViewById(R.id.qr);view.setImageBitmap(null);
    if(!url.isEmpty())try{
     BitMatrix matrix=new MultiFormatWriter().encode(url,BarcodeFormat.QR_CODE,360,360);
@@ -53,6 +76,6 @@ public final class Main extends Activity {
    }catch(Exception e){view.setContentDescription("二维码生成失败，请在手机输入屏幕上的地址");}}
   handler.postDelayed(this,700);
  }};
- @Override public void onResume(){super.onResume();update.run();}
+ @Override public void onResume(){super.onResume();if(!isFinishing())update.run();}
  @Override public void onPause(){handler.removeCallbacks(update);super.onPause();}
 }
