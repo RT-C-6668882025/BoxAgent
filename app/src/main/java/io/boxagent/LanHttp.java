@@ -15,17 +15,18 @@ final class LanHttp implements AutoCloseable {
  }
  interface Handler {Reply run(String method,String path,Map<String,String> headers,byte[] body)throws Exception;}
  volatile String diagnostic="";
+ private final boolean remote;
  private final SSLServerSocket server; private final Handler handler;private final String host;
  private final Set<Socket> clients=Collections.synchronizedSet(new HashSet<>());
  private final ThreadPoolExecutor pool=new ThreadPoolExecutor(6,6,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(8));
  LanHttp(SSLContext ssl,InetAddress ip,Handler h)throws Exception{
-  handler=h;host=ip.getHostAddress()+":"+PORT;server=(SSLServerSocket)ssl.getServerSocketFactory().createServerSocket();
+  remote=RemoteAddress.matches(ip);handler=h;host=ip.getHostAddress()+":"+PORT;server=(SSLServerSocket)ssl.getServerSocketFactory().createServerSocket();
   server.setReuseAddress(true);server.setEnabledProtocols(new String[]{"TLSv1.2"});server.bind(new InetSocketAddress(ip,PORT),12);
   new Thread(this::accept,"box-listen").start();
  }
  static boolean privateIp(InetAddress a){return a instanceof Inet4Address&&(a.isSiteLocalAddress()||a.isLinkLocalAddress());}
  private void accept(){while(!server.isClosed())try{
-   Socket s=server.accept();if(!privateIp(s.getInetAddress())){s.close();continue;}
+   Socket s=server.accept();if(!(remote ? RemoteAddress.matches(s.getInetAddress()) : privateIp(s.getInetAddress()))){s.close();continue;}
    clients.add(s);if(server.isClosed()){drop(s);break;}s.setSoTimeout(10000);
    try{pool.execute(()->serve(s));}catch(RejectedExecutionException e){drop(s);}
   }catch(IOException e){if(!server.isClosed())close();}}

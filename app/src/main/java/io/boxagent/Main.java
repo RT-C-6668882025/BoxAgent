@@ -22,6 +22,17 @@ public final class Main extends Activity {
    new AlertDialog.Builder(this).setMessage("向已有的 Root 管理器请求执行一次 id 核验身份。请选择仅本次授权，结果在手机系统权限页查看。")
     .setNegativeButton("取消",null).setPositiveButton("验证",(dialog,which)->new Thread(SystemAccess::verifyRoot,"identity-check").start()).show();
   });
+  Button remote=findViewById(R.id.remote);
+  boolean enabled=getSharedPreferences("box",0).getBoolean("remote",false);
+  remote.setText(enabled?"关闭跨网访问":"开启跨网访问（Tailscale）");
+  remote.setOnClickListener(v->{
+   boolean next=!getSharedPreferences("box",0).getBoolean("remote",false);
+   new AlertDialog.Builder(this).setMessage(next?"允许同一虚拟网络中的设备通过 100.x 地址配对。请先连接自己的 Tailscale 网络。切换后需要重新配对。":"关闭远程监听并撤销全部配对？")
+    .setNegativeButton("取消",null).setPositiveButton("确认",(d,w)->{
+     startForegroundService(new Intent(this,RuntimeService.class).setAction("remote").putExtra("enable",next));
+     remote.setText(next?"关闭跨网访问":"开启跨网访问（Tailscale）");
+    }).show();
+  });
   findViewById(R.id.start).setOnClickListener(v->start("start"));
   findViewById(R.id.stop).setOnClickListener(v->{getSharedPreferences("box",0).edit().putBoolean("enabled",false).commit();stopService(new Intent(this,RuntimeService.class));});
   findViewById(R.id.restart).setOnClickListener(v->start("restart"));

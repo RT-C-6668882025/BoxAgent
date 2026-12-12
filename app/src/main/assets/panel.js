@@ -31,7 +31,7 @@ async function logs(){el('logs').textContent=(await api('log')).slice(-32).rever
 async function show(id){if(tab==='screen'&&id!==tab)stopPreview();tab=id;for(const b of document.querySelectorAll('[data-tab]')){el(b.dataset.tab).hidden=id!==b.dataset.tab;b.setAttribute('aria-current',String(b.dataset.tab===id));}
  if(id==='system')await systemReport();if(id==='device')await devices();if(id==='assistant'){await profiles();await tasks();}if(id==='files')await files();if(id==='settings'){await logs();await schedules();}}
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>run(()=>show(b.dataset.tab));
-el('pairForm').onsubmit=e=>{e.preventDefault();run(async()=>{await api('pair',{code:el('pin').value});el('pin').value='';note('配对成功');await show('device');});};
+el('pairForm').onsubmit=e=>{e.preventDefault();run(async()=>{await api('pair',{code:el('pin').value,remember:el('remember').checked});el('pin').value='';note('配对成功');await show('device');});};
 for(const p of Object.keys(providers))el('provider').append(new Option(p,p));
 el('provider').onchange=()=>{const p=el('provider').value;el('profile').value=p;[el('base').value,el('modelId').value]=providers[p];};el('provider').onchange();
 el('config').onsubmit=e=>{e.preventDefault();run(async()=>{await api('config',{name:el('profile').value,base:el('base').value,key:el('key').value,model:el('modelId').value,stream:el('stream').checked,type:el('provider').value==='Anthropic'?'anthropic':'compatible'});el('key').value='';note('配置已保存');});};
@@ -46,6 +46,15 @@ el('discover').onclick=()=>run(async()=>{const list=await api('remote/list');cle
 let preview=false,frameTimer=0,point=null;
 async function nextFrame(){if(!preview||tab!=='screen'||!online)return;try{const r=await api('frame');if(!preview||tab!=='screen')return;el('frame').src='data:image/jpeg;base64,'+r.jpeg;el('frame').hidden=false;}catch(e){note(e.message);}if(preview&&tab==='screen')frameTimer=setTimeout(nextFrame,1000);}
 function stopPreview(){preview=false;clearTimeout(frameTimer);el('frame').hidden=true;el('frame').removeAttribute('src');el('preview').textContent='开启预览';}
+el('saveFrame').onclick=()=>run(async()=>{
+ const frame=await api('frame');
+ const link=document.createElement('a');
+ link.href='data:image/jpeg;base64,'+frame.jpeg;
+ link.download='BoxAgent-'+Date.now()+'.jpg';
+ document.body.append(link);
+ link.click();
+ link.remove();
+});
 el('preview').onclick=()=>{if(preview){stopPreview();return;}preview=true;el('preview').textContent='停止预览';nextFrame();};
 async function control(b){const r=await api('control',b);if(r.accepted===false)throw Error('系统未执行此操作');return r;}
 for(const [action,label] of [['back','返回'],['home','主页'],['recent','最近应用']])el('keys').append(button(label,()=>control({action})));

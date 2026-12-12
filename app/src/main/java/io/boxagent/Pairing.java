@@ -12,10 +12,14 @@ final class Pairing {
  Pairing(long now){rotate(now);}
  private void rotate(long now){pin=String.format(Locale.US,"%06d",random.nextInt(1000000));pinEnd=now+180000;}
  synchronized String code(long now){if(now>=pinEnd)rotate(now);return pin;}
- synchronized String pair(String guess,long now){
+ synchronized String pair(String guess,long now){return pair(guess,now,false);}
+ synchronized String pair(String guess,long now,boolean remember){
   if(now<blockedUntil)return null;
   if(!equal(code(now),guess)){if(++failures>=5){blockedUntil=now+60000;failures=0;rotate(now);}return null;}
-  failures=0;rotate(now);return issue(now);
+  failures=0;rotate(now);
+  String token=issue(now);
+  if(remember)sessions.put(token,now+30L*86400000);
+  return token;
  }
  synchronized String issue(long now){sessions.values().removeIf(end->end<=now);
   if(sessions.size()>=12)sessions.clear();

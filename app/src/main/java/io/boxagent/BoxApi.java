@@ -67,9 +67,9 @@ final class BoxApi {
   }
   long now=SystemClock.elapsedRealtime();
   JSONObject b=bytes.length==0?new JSONObject():new JSONObject(new String(bytes,StandardCharsets.UTF_8));
-  if(method.equals("POST")&&path.equals("/api/pair")){String t=pairing.pair(b.getString("code"),now);
+  if(method.equals("POST")&&path.equals("/api/pair")){boolean remember=b.optBoolean("remember");String t=pairing.pair(b.getString("code"),now,remember);
    if(t==null)throw new LanHttp.Failure(403,"配对码无效或尝试过多，请查看电视上的当前配对码");
-   log("手机完成配对");LanHttp.Reply r=new LanHttp.Reply(obj("ok",true));r.cookie="box="+t+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200";return r;
+   log("手机完成配对");LanHttp.Reply r=new LanHttp.Reply(obj("ok",true));r.cookie="box="+t+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age="+(remember?2592000:43200);return r;
   }
   String token=cookie(h.getOrDefault("cookie",""));String auth=h.getOrDefault("authorization","");
   if(path.equals("/mcp")&&auth.startsWith("Bearer "))token=auth.substring(7);
