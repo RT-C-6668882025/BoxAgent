@@ -77,6 +77,9 @@ final class SystemAccess {
         switch (type) {
             case "write": action = Settings.ACTION_MANAGE_WRITE_SETTINGS; break;
             case "install": action = Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES; break;
+            case "developer": return new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
+            case "general": return new Intent(Settings.ACTION_SETTINGS);
+            case "special": return new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS);
             case "usage": return new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
             default: throw new IllegalArgumentException();
         }
@@ -91,7 +94,8 @@ final class SystemAccess {
         String path = executable();
         data.put("su 路径", path.isEmpty() ? "常用路径未发现" : path);
         data.put("最近一次 su 身份核验", identity);
-        data.put("ADB 调试开关", Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, -1) == 1 ? "开启，未核验连接" : "关闭或不可读");
+        int adb = Settings.Global.getInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, -1);
+        data.put("ADB 调试开关", adb == 1 ? "开启，未核验连接" : adb == 0 ? "关闭" : "不可读");
         try {
             c.getPackageManager().getPackageInfo("moe.shizuku.privileged.api", 0);
             data.put("Shizuku", "已安装，未连接");

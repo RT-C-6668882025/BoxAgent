@@ -74,7 +74,7 @@ async function systemReport(){
  }
 }
 el('systemButtons').append(button('刷新权限',systemReport));
-for(const [type,title] of [['write','修改系统设置'],['install','安装来源'],['usage','使用情况访问']]){
+for(const [type,title] of [['developer','开发者选项'],['general','系统设置首页'],['special','特殊访问列表'],['write','修改系统设置'],['install','安装来源'],['usage','使用情况访问']]){
  el('systemButtons').append(button(title,async()=>{
   await api('system/settings',{type});
   note('已请求打开电视授权页，请用遥控器确认后刷新权限');
