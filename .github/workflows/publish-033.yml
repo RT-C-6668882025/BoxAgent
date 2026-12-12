@@ -1,0 +1,21 @@
+name: Publish BoxAgent 0.3.3
+on:
+  push:
+    branches: [publish/0.3.3]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify release
+        run: |
+          echo '6f8aa69ed51924a3a6a878392538cb3f3921c0cb51e1b1b32c2e584aad44e210  BoxAgent-0.3.3.apk' > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs BoxAgent-0.3.3.apk | grep fb422f662e7d53b2031c8e30e4cffd7ffb5d3f37c3e97dd43c3c2631b0a3883a
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.3.3 BoxAgent-0.3.3.apk SHA256SUMS --target 7c3661d2aaa38b41b1b118d66e48e964e214fb23 --title 'BoxAgent 0.3.3 · 定时换台' --notes '手机与机顶盒覆盖安装同一 APK。扫码配对后进入直播，点击「检测 → 自动换台」。每个应用独立保存频道加减或滑动方式，间隔 5–3600 秒。手机退出后继续，离开窗口停止。需要无障碍及遥控授权。仅支持实体按键的应用可能无法换台。31 项主机单元测试通过，跨网预览和 IPTV 换台待真机验证。'
