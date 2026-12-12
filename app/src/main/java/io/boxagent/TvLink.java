@@ -21,10 +21,14 @@ final class TvLink {
     }
     static synchronized void stop(){
         generation++;
+        AutoTune.stop();
         enabled=false;
         qr="";
         if(relay!=null)relay.close();
         relay=null;
+    }
+    static synchronized boolean valid(){
+        return enabled&&android.os.SystemClock.elapsedRealtime()<=expiry;
     }
     static synchronized String status(){
         if(!enabled)return "";
@@ -46,7 +50,13 @@ final class TvLink {
             reply.put("connected",true).put("capture",Capture.active()).put("control",Controls.available());
         }else if(qr.isEmpty()){
             try{
-                if(action.equals("apps")||action.equals("open")){
+                if(action.equals("rotate")){
+                    AutoTune.start(request);
+                    reply.put("rotationChanged",true);
+                }else if(action.equals("halt")){
+                    AutoTune.stop();
+                    reply.put("rotationChanged",true);
+                }else if(action.equals("apps")||action.equals("open")){
                     org.json.JSONArray apps=BoxApi.listApps(context,java.util.Collections.emptySet());
                     if(action.equals("apps"))reply.put("apps",apps);
                     else{
@@ -58,6 +68,7 @@ final class TvLink {
                         android.content.Intent intent=pm.getLeanbackLaunchIntentForPackage(pkg);
                         if(intent==null)intent=pm.getLaunchIntentForPackage(pkg);
                         if(intent==null)throw new LanHttp.Failure(404,"没有启动入口");
+                        AutoTune.stop();
                         context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
                         reply.put("requested",true);
                     }
@@ -75,6 +86,7 @@ final class TvLink {
             }catch(LanHttp.Failure e){reply.put("error",e.getMessage());}
             catch(Exception e){reply.put("error","电视执行失败 · "+e.getClass().getSimpleName());}
         }else return;
+        reply.put("rotation",AutoTune.labelNow());
         relay.send(reply);
     }
 }

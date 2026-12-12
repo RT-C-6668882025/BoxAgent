@@ -22,7 +22,7 @@ final class BoxApi {
  }
  synchronized void log(String s){if(logs.size()>=128)logs.removeFirst();logs.addLast(new java.text.SimpleDateFormat("HH:mm:ss",Locale.CHINA).format(new Date())+"  "+s);}
  synchronized JSONArray logList(){return new JSONArray(logs);}
- void close(){closed=true;SystemAccess.cancel();pairing.revoke();mcpKeys.revoke();Capture.stop();Controls.armed=false;agent.close();}
+ void close(){closed=true;SystemAccess.cancel();pairing.revoke();mcpKeys.revoke();Capture.stop();Controls.armed=false;AutoTune.stop();agent.close();}
  JSONObject status()throws Exception{
   ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();c.getSystemService(ActivityManager.class).getMemoryInfo(m);
   StatFs disk=new StatFs(c.getFilesDir().getPath());
@@ -127,7 +127,7 @@ final class BoxApi {
    case "/api/profiles":result=agent.profiles();break;
    case "/api/task":result=agent.submit(b);break;
    case "/api/tasks":result=agent.tasks();break;
-   case "/api/stop":TvLink.stop();SystemAccess.cancel();launchGrants.clear();schedules.clear();agent.stop();Controls.armed=false;Capture.stop();log("紧急停止 AI 任务");result=obj("stopped",true);break;
+   case "/api/stop":TvLink.stop();SystemAccess.cancel();launchGrants.clear();schedules.clear();agent.stop();Controls.armed=false;AutoTune.stop();Capture.stop();log("紧急停止 AI 任务");result=obj("stopped",true);break;
    case "/api/mcp-token":result=obj("token",mcpKeys.issue(now));break;
    case "/mcp":return agent.mcp(b);
    default:throw new LanHttp.Failure(404,"接口不存在");

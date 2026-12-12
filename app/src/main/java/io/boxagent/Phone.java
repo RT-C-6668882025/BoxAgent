@@ -24,6 +24,49 @@ public final class Phone extends Activity {
     private String panelId,signature="";
     private LinearLayout keys;
     private TextView hint;
+    private Button rotation;
+    private JSONObject currentPanel;
+    private void configureRotation(){
+        if(!connected){status.setText("请先连接电视");return;}
+        JSONObject panel=currentPanel;
+        if(panel==null){inspect();status.setText("请进入直播并检测，再点自动换台");return;}
+        String pkg=panel.optString("pkg");
+        String profile="rotate:"+pkg+"@"+panel.optLong("version",-1);
+        SharedPreferences prefs=getSharedPreferences("channels",MODE_PRIVATE);
+        LinearLayout form=new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20),0,dp(20),0);
+        TextView note=new TextView(this);
+        note.setText(pkg+"\n间隔 5–3600 秒。首次操作在间隔结束后执行。手机退出后继续，离开窗口停止。滑动请先手动验证。");
+        form.addView(note);
+        EditText interval=new EditText(this);
+        interval.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        interval.setText(String.valueOf(prefs.getInt(profile+"sec",30)));
+        form.addView(interval);
+        Spinner method=new Spinner(this);
+        method.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"点击频道＋","点击频道－","向上滑动","向下滑动"}));
+        int mode=prefs.getInt(pkg+"@"+panel.optLong("version",-1),0);
+        method.setSelection(prefs.getInt(profile+"type",mode==0?0:mode+1));
+        form.addView(method);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("自动换台").setView(form)
+            .setPositiveButton("开始轮换",null).setNegativeButton("取消",null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            int seconds;
+            try{seconds=Integer.parseInt(interval.getText().toString());}catch(Exception e){seconds=0;}
+            if(seconds<5||seconds>3600){interval.setError("请输入 5–3600");return;}
+            if(panel!=currentPanel){dialog.dismiss();status.setText("界面已变化，请重新设置");return;}
+            int type=method.getSelectedItemPosition();
+            Map<String,Object> args=new HashMap<>();
+            args.put("pkg",pkg);args.put("window",panel.optInt("window"));args.put("seconds",seconds);
+            args.put("mode",type<2?0:type-1);args.put("plus",type!=1);
+            if(send("rotate",args)!=null){
+                prefs.edit().putInt(profile+"sec",seconds).putInt(profile+"type",type).apply();
+                dialog.dismiss();
+            }
+        });
+    }
     private AlertDialog chooser;
     private void inspect(){
         if(panelId==null&&connected){
@@ -32,14 +75,14 @@ public final class Phone extends Activity {
         }
     }
     private void clearPanel(String message){
-        signature="";
+        currentPanel=null;signature="";
         keys.removeAllViews();
         hint.setText(message);
     }
     private void render(JSONObject panel){
         if(signature.equals(panel.toString()))return;
         clearPanel("");
-        signature=panel.toString();
+        currentPanel=panel;signature=panel.toString();
         String pkg=panel.optString("pkg");
         org.json.JSONArray items=panel.optJSONArray("keys");
         if(items==null)return;
@@ -157,6 +200,9 @@ public final class Phone extends Activity {
         };
         strip.addView(keys);
         page.addView(strip,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout automatic=row(page);
+        rotation=button(automatic,"自动换台",v->configureRotation());
+        button(automatic,"停止换台",v->send("halt",null));
         LinearLayout nav=row(page);
         button(nav,"返回",v->send("back",null));
         button(nav,"主页",v->send("home",null));
@@ -218,6 +264,7 @@ public final class Phone extends Activity {
         }catch(Exception e){status.setText("配对信息不可用，请重新扫码");}
     }
     private void disconnect(){
+        rotation.setText("自动换台");
         generation++;
         if(relay!=null)relay.close();
         relay=null;connected=false;previewing=false;lastHello=0;
@@ -241,6 +288,8 @@ public final class Phone extends Activity {
     private void receive(JSONObject reply){
         String id=reply.optString("id");
         if(pending.remove(id)==null)return;
+        if(reply.has("rotation"))rotation.setText(reply.optString("rotation"));
+        if(reply.optBoolean("rotationChanged")){status.setText(reply.optString("rotation"));return;}
         boolean save=id.equals(saveId);
         if(save)saveId=null;
         if(id.equals(frameId)){

@@ -34,8 +34,8 @@ public final class Main extends Activity {
   });
   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
   findViewById(R.id.capture).setOnClickListener(v->{if(Capture.active()){Capture.stop();return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(),41);}catch(Exception e){toast("系统未提供屏幕共享授权入口");}});
-  findViewById(R.id.control).setOnClickListener(v->{if(Controls.available()){Controls.armed=false;toast("远程操作已停止");return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}if(Controls.current==null){try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){toast("系统未提供无障碍设置入口");}return;}
-   new AlertDialog.Builder(this).setMessage("允许已配对的手机读取当前应用界面并执行手势？").setNegativeButton("取消",null).setPositiveButton("允许",(d,w)->{Controls.armed=true;toast("已允许远程操作");}).show();});
+  findViewById(R.id.control).setOnClickListener(v->{if(Controls.available()){Controls.armed=false;AutoTune.stop();toast("远程操作已停止");return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}if(Controls.current==null){try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){toast("系统未提供无障碍设置入口");}return;}
+   new AlertDialog.Builder(this).setMessage("允许已配对的手机读取当前应用界面并执行手势和定时换台？手机退出后轮换仍会继续，离开当前窗口或关闭遥控可停止。").setNegativeButton("取消",null).setPositiveButton("允许",(d,w)->{Controls.armed=true;toast("已允许远程操作");}).show();});
   findViewById(R.id.rootCheck).setOnClickListener(v->{
    if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}
    if(SystemAccess.executable().isEmpty()){toast("常用路径未发现可执行 su");return;}

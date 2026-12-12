@@ -10,10 +10,10 @@ import java.util.concurrent.*;
 import org.json.*;
 public final class Controls extends AccessibilityService {
  static volatile Controls current;static volatile boolean armed;
- public void onAccessibilityEvent(AccessibilityEvent event){}
- public void onInterrupt(){armed=false;}
+ public void onAccessibilityEvent(AccessibilityEvent event){AutoTune.changed(event.getPackageName(),event.getWindowId());}
+ public void onInterrupt(){armed=false;AutoTune.stop();}
  protected void onServiceConnected(){current=this;armed=false;}
- public boolean onUnbind(Intent i){armed=false;current=null;return super.onUnbind(i);}
+ public boolean onUnbind(Intent i){armed=false;AutoTune.stop();current=null;return super.onUnbind(i);}
  static boolean available(){return armed&&current!=null;}
  static double coord(JSONObject b,String key)throws Exception{double v=b.getDouble(key);if(v<0||v>1||!Double.isFinite(v))throw new IllegalArgumentException();return v;}
  JSONObject act(JSONObject b)throws Exception{
