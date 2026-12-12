@@ -48,6 +48,9 @@ final class BoxApi {
   return reply.put("verification","启动请求已提交，未确认前台状态");
  }
  JSONArray apps()throws Exception{
+  return listApps(c,launchGrants);
+ }
+ static JSONArray listApps(Context c,Set<String> launchGrants)throws Exception{
   Intent query=new Intent(Intent.ACTION_MAIN);PackageManager pm=c.getPackageManager();Map<String,JSONObject> results=new TreeMap<>();
   for(String category:new String[]{Intent.CATEGORY_LAUNCHER,Intent.CATEGORY_LEANBACK_LAUNCHER}){
    query.addCategory(category);for(ResolveInfo info:pm.queryIntentActivities(query,0)){String pkg=info.activityInfo.packageName;

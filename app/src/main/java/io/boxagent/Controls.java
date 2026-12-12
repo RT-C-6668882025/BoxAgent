@@ -22,6 +22,18 @@ public final class Controls extends AccessibilityService {
   if("back".equals(action)||"home".equals(action)||"recent".equals(action))return BoxApi.obj("accepted",performGlobalAction("back".equals(action)?GLOBAL_ACTION_BACK:"home".equals(action)?GLOBAL_ACTION_HOME:GLOBAL_ACTION_RECENTS));
   AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null)throw new LanHttp.Failure(409,"当前窗口不可操作");
   try{String pkg=String.valueOf(root.getPackageName());if(pkg.equals(getPackageName())||pkg.startsWith("com.android.settings")||pkg.contains("permissioncontroller")||pkg.contains("packageinstaller")||pkg.equals("com.android.systemui"))throw new LanHttp.Failure(403,"请使用电视遥控器操作此窗口");
+   if(action.equals("panel")||action.equals("press")){
+    JSONObject result=new ChannelPanel().run(root,b,pkg);
+    if(action.equals("panel"))try{result.put("version",getPackageManager().getPackageInfo(pkg,0).getLongVersionCode());}
+    catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+    return result;
+   }
+   if(action.equals("channelSwipe")){
+    if(!ChannelKeys.matches(pkg,root.getWindowId(),b.getString("pkg"),b.getInt("window")))throw new LanHttp.Failure(409,"当前应用已变化，请重新检测");
+    boolean up=ChannelKeys.up(b.getInt("mode"),b.getBoolean("plus"));
+    b.put("x",0.5).put("endX",0.5).put("y",up?0.75:0.25).put("endY",up?0.25:0.75);
+    action="swipe";
+   }
    if(action.equals("elements")){JSONArray nodes=new JSONArray();walk(root,nodes,0,new int[]{0});return BoxApi.obj("elements",nodes);}
    if(action.equals("text")){AccessibilityNodeInfo focus=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
     try{if(focus==null||!focus.isEditable()||focus.isPassword())throw new LanHttp.Failure(409,"未选中可写的普通文本框");String t=b.getString("text");if(t.length()>2000)throw new IllegalArgumentException();

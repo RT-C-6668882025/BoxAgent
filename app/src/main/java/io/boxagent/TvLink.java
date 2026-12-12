@@ -11,12 +11,12 @@ final class TvLink {
     private static long expiry;
     private static long generation;
 
-    static synchronized void start() throws Exception {
+    static synchronized void start(android.content.Context context) throws Exception {
         stop();
         qr=LinkCipher.create();
         long session=generation;
         expiry=android.os.SystemClock.elapsedRealtime()+TimeUnit.MINUTES.toMillis(3);
-        relay=new Relay(qr,true,data->handle(session,data));
+        relay=new Relay(qr,true,data->handle(context,session,data));
         enabled=true;
     }
     static synchronized void stop(){
@@ -34,7 +34,7 @@ final class TvLink {
         }
         return (qr.isEmpty()?"手机已配对 · ":"手机 BoxAgent 扫码 · ")+relay.status;
     }
-    private static synchronized void handle(long session,JSONObject request)throws Exception {
+    private static synchronized void handle(android.content.Context context,long session,JSONObject request)throws Exception {
         if(!enabled || session!=generation || android.os.SystemClock.elapsedRealtime()>expiry)return;
         String action=request.getString("action");
         JSONObject reply=Relay.packet().put("id",request.getString("id"));
@@ -46,14 +46,31 @@ final class TvLink {
             reply.put("connected",true).put("capture",Capture.active()).put("control",Controls.available());
         }else if(qr.isEmpty()){
             try{
-                if(action.equals("frame")){
+                if(action.equals("apps")||action.equals("open")){
+                    org.json.JSONArray apps=BoxApi.listApps(context,java.util.Collections.emptySet());
+                    if(action.equals("apps"))reply.put("apps",apps);
+                    else{
+                        String pkg=request.getString("pkg");
+                        boolean known=false;
+                        for(int i=0;i<apps.length();i++)if(pkg.equals(apps.getJSONObject(i).getString("package")))known=true;
+                        if(!known||pkg.equals(context.getPackageName()))throw new LanHttp.Failure(404,"请选择其他可启动应用");
+                        android.content.pm.PackageManager pm=context.getPackageManager();
+                        android.content.Intent intent=pm.getLeanbackLaunchIntentForPackage(pkg);
+                        if(intent==null)intent=pm.getLaunchIntentForPackage(pkg);
+                        if(intent==null)throw new LanHttp.Failure(404,"没有启动入口");
+                        context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                        reply.put("requested",true);
+                    }
+                }else if(action.equals("frame")){
                     byte[] jpeg=Capture.frame();
                     if(jpeg.length>420000)throw new LanHttp.Failure(413,"画面过大，请重试");
                     reply.put("jpeg",android.util.Base64.encodeToString(jpeg,2));
-                }else if(Arrays.asList("tap","swipe","back","home","recent","text").contains(action)){
+                }else if(Arrays.asList("tap","swipe","back","home","recent","text","panel","press","channelSwipe").contains(action)){
                     Controls service=Controls.current;
                     if(service==null||!Controls.available())throw new LanHttp.Failure(403,"请在电视上允许远程操作");
-                    reply.put("accepted",service.act(request).getBoolean("accepted"));
+                    JSONObject result=service.act(request);
+                    if(action.equals("panel"))reply.put("panel",result);
+                    else reply.put("accepted",result.getBoolean("accepted"));
                 }else return;
             }catch(LanHttp.Failure e){reply.put("error",e.getMessage());}
             catch(Exception e){reply.put("error","电视执行失败 · "+e.getClass().getSimpleName());}

@@ -27,9 +27,9 @@ public final class Main extends Activity {
    if(TvLink.enabled){TvLink.stop();return;}
    if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}
    new AlertDialog.Builder(this).setTitle("允许一台手机跨网遥控")
-    .setMessage("使用 EMQX 公共测试中转传输加密指令和画面。中转可见连接与流量信息。配对码 3 分钟有效，请勿分享。配对后最长 30 天，重启服务或关闭即撤销。")
+    .setMessage("已配对手机可查看并请求启动可启动应用，授权遥控后可读取换台控件。使用 EMQX 公共测试中转传输加密指令和画面。中转可见连接与流量信息。配对码 3 分钟有效，请勿分享。配对后最长 30 天，重启服务或关闭即撤销。")
     .setNegativeButton("取消",null).setPositiveButton("显示配对码",(d,w)->{
-     try{TvLink.start();}catch(Exception e){TvLink.stop();toast("无法启动手机配对");}
+     try{TvLink.start(getApplicationContext());}catch(Exception e){TvLink.stop();toast("无法启动手机配对");}
     }).show();
   });
   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);

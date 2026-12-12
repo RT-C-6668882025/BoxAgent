@@ -20,7 +20,81 @@ public final class Phone extends Activity {
     private Button preview;
     private ImageView image;
     private byte[] download;
-    private long lastHello;
+    private long lastHello,lastPanel;
+    private String panelId,signature="";
+    private LinearLayout keys;
+    private TextView hint;
+    private AlertDialog chooser;
+    private void inspect(){
+        if(panelId==null&&connected){
+            lastPanel=SystemClock.elapsedRealtime();
+            panelId=send("panel",null);
+        }
+    }
+    private void clearPanel(String message){
+        signature="";
+        keys.removeAllViews();
+        hint.setText(message);
+    }
+    private void render(JSONObject panel){
+        if(signature.equals(panel.toString()))return;
+        clearPanel("");
+        signature=panel.toString();
+        String pkg=panel.optString("pkg");
+        org.json.JSONArray items=panel.optJSONArray("keys");
+        if(items==null)return;
+        hint.setText(pkg+" · "+(items.length()==0?"未发现可用按键，可尝试点按或滑动画面":"方向键移动焦点 · 数字点击屏幕按钮"));
+        SharedPreferences settings=getSharedPreferences("channels",MODE_PRIVATE);
+        String profile=pkg+"@"+panel.optLong("version",-1);
+        int mode=settings.getInt(profile,0);
+        LinearLayout controls=row(keys);
+        button(controls,"换台设置",v->{
+            String before=signature;
+            new AlertDialog.Builder(this).setTitle(pkg+" · 手动滑动换台")
+                .setSingleChoiceItems(new String[]{"关闭滑动快捷键","频道＋向上滑，频道－向下滑","频道＋向下滑，频道－向上滑"},mode,(d,index)->{
+                    d.dismiss();
+                    settings.edit().putInt(profile,index).apply();
+                    if(before.equals(signature)){signature="";render(panel);}
+                }).setNegativeButton("取消",null).show();
+        });
+        if(mode!=0){
+            for(boolean plus:new boolean[]{true,false}){
+                button(controls,plus?"滑动＋":"滑动－",v->{
+                    Map<String,Object> args=new HashMap<>();
+                    args.put("pkg",pkg);args.put("window",panel.optInt("window"));
+                    args.put("mode",mode);args.put("plus",plus);
+                    send("channelSwipe",args);
+                });
+            }
+        }
+        LinearLayout line=null;
+        for(int i=0;i<items.length();i++){
+            if(i%4==0)line=row(keys);
+            String name=items.optString(i);
+            Button b=button(line,name,v->{
+                Map<String,Object> args=new HashMap<>();
+                args.put("pkg",pkg);args.put("window",panel.optInt("window"));args.put("key",name);
+                send("press",args);
+            });
+            b.setAllCaps(false);
+            b.setPadding(0,0,0,0);
+        }
+    }
+    private void choose(org.json.JSONArray apps){
+        ArrayList<String> labels=new ArrayList<>(),packages=new ArrayList<>();
+        for(int i=0;i<apps.length();i++){
+            JSONObject app=apps.optJSONObject(i);
+            if(app==null||getPackageName().equals(app.optString("package")))continue;
+            packages.add(app.optString("package"));
+            labels.add(app.optString("label")+"\n"+app.optString("package"));
+        }
+        if(chooser!=null)chooser.dismiss();
+        chooser=new AlertDialog.Builder(this).setTitle("选择电视应用 · "+labels.size())
+            .setItems(labels.toArray(new String[0]),(d,i)->{
+                clearPanel("正在切换应用…");
+                send("open",Collections.singletonMap("pkg",packages.get(i)));
+            }).setNegativeButton("取消",null).show();
+    }
 
     private float startX,startY;
     private int dp(int size){return (int)(size*getResources().getDisplayMetrics().density);}
@@ -68,6 +142,21 @@ public final class Phone extends Activity {
             preview.setText(previewing?"暂停预览":"开启预览");
         });
         button(actions,"截图保存",v->{if(saveId==null)saveId=send("frame",null);});
+        button(actions,"应用",v->send("apps",null));
+        button(actions,"检测",v->{if(connected)inspect();else status.setText("请先连接");});
+        hint=new TextView(this);
+        hint.setTextColor(0xffa4f3be);
+        hint.setMaxLines(2);
+        page.addView(hint);
+        keys=new LinearLayout(this);
+        keys.setOrientation(LinearLayout.VERTICAL);
+        ScrollView strip=new ScrollView(this){
+            @Override protected void onMeasure(int width,int height){
+                super.onMeasure(width,MeasureSpec.makeMeasureSpec(dp(104),MeasureSpec.AT_MOST));
+            }
+        };
+        strip.addView(keys);
+        page.addView(strip,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout nav=row(page);
         button(nav,"返回",v->send("back",null));
         button(nav,"主页",v->send("home",null));
@@ -133,6 +222,8 @@ public final class Phone extends Activity {
         if(relay!=null)relay.close();
         relay=null;connected=false;previewing=false;lastHello=0;
         preview.setText("开启预览");
+        if(chooser!=null)chooser.dismiss();
+        clearPanel("");panelId=null;lastPanel=0;
         pending.clear();saveId=null;frameId=null;image.setImageDrawable(null);
     }
     private String send(String action,Map<String,?> args){
@@ -152,32 +243,50 @@ public final class Phone extends Activity {
         if(pending.remove(id)==null)return;
         boolean save=id.equals(saveId);
         if(save)saveId=null;
-        if(id.equals(frameId))frameId=null;
+        if(id.equals(frameId)){
+            frameId=null;
+            if(reply.has("error")&&!reply.optString("error").equals("等待下一帧"))image.setImageDrawable(null);
+        }
+        if(id.equals(panelId)){
+            panelId=null;
+            if(reply.has("panel"))render(reply.optJSONObject("panel"));
+            else clearPanel(reply.optString("error"));
+            return;
+        }
+        if(reply.has("apps")){choose(reply.optJSONArray("apps"));return;}
+        if(reply.optBoolean("requested")){status.setText("已请求启动，请查看画面");lastPanel=0;return;}
         if(reply.has("error")){status.setText(reply.optString("error"));return;}
         if(reply.optBoolean("connected")){
             if(!connected){
                 connected=true;
                 status.setText("已连接 · 屏幕共享"+(reply.optBoolean("capture")?"已开":"未开")+" · 遥控"+(reply.optBoolean("control")?"已开":"未开"));
                 store(link);
+                if(reply.optBoolean("capture")){previewing=true;preview.setText("暂停预览");}
+                if(reply.optBoolean("control"))inspect();
             }
         }else if(reply.has("jpeg")){
             byte[] bytes=android.util.Base64.decode(reply.optString("jpeg"),2);
             image.setImageBitmap(BitmapFactory.decodeByteArray(bytes,0,bytes.length));
-            status.setText("已收到电视画面");
+            if(status.getText().toString().contains("等待下一帧"))status.setText("已收到电视画面");
             if(save){
                 download=bytes;
                 try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("image/jpeg")
                   .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"BoxAgent-"+System.currentTimeMillis()+".jpg"),3);}
                 catch(ActivityNotFoundException e){status.setText("手机缺少文件保存器");download=null;}
             }
-        }else status.setText(reply.optBoolean("accepted")?"电视已接收操作":"电视未执行操作");
+        }else {
+            lastPanel=0;
+            status.setText(reply.optBoolean("accepted")?"操作已接收，请查看画面":"电视未执行操作");
+        }
     }
     private final Runnable tick=new Runnable(){
         public void run(){
             long now=SystemClock.elapsedRealtime();
             if(relay!=null){
-                if(!relay.ready){connected=false;status.setText(relay.status);}
+                if(!relay.ready){connected=false;clearPanel("");image.setImageDrawable(null);status.setText(relay.status);}
                 if(pending.values().removeIf(time->now-time>10000)){
+                    if(!pending.containsKey(panelId))panelId=null;
+                    clearPanel("");image.setImageDrawable(null);
                     if(!pending.containsKey(frameId))frameId=null;
                     if(!pending.containsKey(saveId))saveId=null;
                     connected=false;
@@ -186,6 +295,7 @@ public final class Phone extends Activity {
                 if(relay.ready&&(lastHello==0||now-lastHello>(connected?20000:5000))){
                     send("hello",null);lastHello=now;
                 }
+                if(connected&&(previewing||!signature.isEmpty())&&now-lastPanel>3500)inspect();
                 if(connected&&previewing&&frameId==null&&saveId==null)frameId=send("frame",null);
             }
             handler.postDelayed(this,1200);
