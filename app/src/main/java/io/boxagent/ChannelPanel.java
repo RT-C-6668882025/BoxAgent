@@ -7,23 +7,26 @@ import java.util.*;
 
 final class ChannelPanel {
     private static final int[] DIR={View.FOCUS_UP,View.FOCUS_DOWN,View.FOCUS_LEFT,View.FOCUS_RIGHT};
-    private final Map<String,AccessibilityNodeInfo> buttons=new TreeMap<>();
+    private final SortedSet<String> buttons=new TreeSet<>();
+    private AccessibilityNodeInfo target;
     private final Set<String> duplicates=new HashSet<>();
     private int visited;
 
-    private void scan(AccessibilityNodeInfo node,int depth,String pkg){
+    private void scan(AccessibilityNodeInfo node,int depth,String pkg,String requested){
         if(++visited>160||depth>12||node.isPassword()||!pkg.contentEquals(String.valueOf(node.getPackageName())))return;
         if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()){
             String key=ChannelKeys.key(node.getText());
             if(key.isEmpty())key=ChannelKeys.key(node.getContentDescription());
-            if(!key.isEmpty()){
-                if(buttons.containsKey(key))duplicates.add(key);
-                else buttons.put(key,AccessibilityNodeInfo.obtain(node));
+            // Detection needs only names. On a press, retain just the requested
+            // node and keep scanning to reject ambiguous matches before acting.
+            if(!key.isEmpty()&&(requested.isEmpty()||key.equals(requested))){
+                if(!buttons.add(key))duplicates.add(key);
+                else if(key.equals(requested))target=AccessibilityNodeInfo.obtain(node);
             }
         }
         for(int i=0;i<node.getChildCount()&&visited<160;i++){
             AccessibilityNodeInfo child=node.getChild(i);
-            if(child!=null)try{scan(child,depth+1,pkg);}finally{child.recycle();}
+            if(child!=null)try{scan(child,depth+1,pkg,requested);}finally{child.recycle();}
         }
     }
     JSONObject run(AccessibilityNodeInfo root,JSONObject request,String pkg)throws Exception{
@@ -53,16 +56,16 @@ final class ChannelPanel {
                     }finally{next.recycle();}
                 }
             }
-            scan(root,0,pkg);
-            for(String name:buttons.keySet())if(!duplicates.contains(name)){
-                keys.put(name);
-                if(name.equals(key))return result.put("accepted",buttons.get(name).performAction(AccessibilityNodeInfo.ACTION_CLICK));
+            scan(root,0,pkg,key);
+            if(press){
+                if(target==null||duplicates.contains(key))throw new LanHttp.Failure(409,"当前页面没有唯一匹配的按键，请重新检测");
+                return result.put("accepted",target.performAction(AccessibilityNodeInfo.ACTION_CLICK));
             }
-            if(press)throw new LanHttp.Failure(409,"当前页面没有唯一匹配的按键，请重新检测");
+            for(String name:buttons)if(!duplicates.contains(name))keys.put(name);
             return result.put("keys",keys);
         }finally{
             if(focus!=null)focus.recycle();
-            for(AccessibilityNodeInfo node:buttons.values())node.recycle();
+            if(target!=null)target.recycle();
         }
     }
 }
