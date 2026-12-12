@@ -32,6 +32,9 @@ OpenAI Compatible，非兼容接口使用专用适配器。OpenAI、Anthropic、
 远程客户端，Streamable HTTP 与旧式 SSE，工具与参数发现、自主调用、连接测试、启用／禁用、日志。本机对外提供 MCP Server。按实际权限动态注册 device.info、device.status、app.list、app.launch、file.read、file.write、screen.capture、screen.tap、screen.swipe、network.request、media.play、tv.control 等工具。
 ### 5.6 Computer Use
 MediaProjection 和 AccessibilityService 系统授权。截图、实时预览、UI 元素、OCR、AI 视觉、坐标点击、滑动、文本、返回、Home、应用切换、结果验证、手机手动和 AI 自主操作。闭环为截图、分析、决策、执行、再截图、验证。遵守受保护内容限制。
+#### 5.6.1 AI 主动截取当前页面（基础感知能力）
+将现有屏幕采集能力封装为 Agent 可自主调用的 screen.capture 工具，而非仅由手机手动截图或随用户消息附图。用户通过手机提出“截取当前页面”“看看电视现在显示什么”等指令，或 AI 在执行任务、判断结果时自行调用，立即获取机顶盒当前显示的真实画面（包括其他普通应用及系统页面），无需切换回 BoxAgent、无需每次手动点击截图。Android 9 基础模式优先复用经系统授权的 MediaProjection 会话；授权撤销或失效时暂停并请求用户重新授权，不绕过受保护窗口或 DRM。仅当用户明确授权本地采集及云端视觉传输时，才允许自动截屏并把实际图像作为多模态工具结果送入模型；只返回路径或文本不算完成。手机端支持预览、下载本次截图，显示时间、分辨率和采集状态；模型不支持图像时明确提示。支持按需重复截图以验证操作前后状态，限制频率、图片大小、保留时间，默认不长期保存，紧急停止立即撤销采集与后续传输。无权限、采集失败、陈旧帧、受保护内容不可见等情况明确报告，不以旧帧、黑屏或虚构结果冒充当前画面。截屏范围是机顶盒自身输出，不包括电视其他 HDMI 信号源。
+
 ### 5.7 电视
 检测 HDMI-CEC、UPnP / DLNA、局域网电视接口。根据硬件、权限和协议控制开关、音量、信号源、播放／暂停、投屏。自然语言控制和 USB 红外扩展。
 ### 5.8 外部硬件
