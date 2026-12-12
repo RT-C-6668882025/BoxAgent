@@ -29,7 +29,7 @@ async function tasks(){const a=await api('tasks');clean(el('tasks'));for(const t
 async function files(){const a=await api('files');clean(el('items'));for(const f of a)row(el('items'),f.name+' · '+f.bytes+' B',button('下载',async()=>{const r=await api('download',{name:f.name});const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data),c=>c.charCodeAt(0))]));const link=document.createElement('a');link.href=url;link.download=f.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}),button('删除',async()=>{if(confirm('删除工作区文件“'+f.name+'”？')){await api('delete',{name:f.name,confirm:true});await files();}}));}
 async function logs(){el('logs').textContent=(await api('log')).slice(-32).reverse().join('\n');}
 async function show(id){if(tab==='screen'&&id!==tab)stopPreview();tab=id;for(const b of document.querySelectorAll('[data-tab]')){el(b.dataset.tab).hidden=id!==b.dataset.tab;b.setAttribute('aria-current',String(b.dataset.tab===id));}
- if(id==='device')await devices();if(id==='assistant'){await profiles();await tasks();}if(id==='files')await files();if(id==='settings'){await logs();await schedules();}}
+ if(id==='system')await systemReport();if(id==='device')await devices();if(id==='assistant'){await profiles();await tasks();}if(id==='files')await files();if(id==='settings'){await logs();await schedules();}}
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>run(()=>show(b.dataset.tab));
 el('pairForm').onsubmit=e=>{e.preventDefault();run(async()=>{await api('pair',{code:el('pin').value});el('pin').value='';note('配对成功');await show('device');});};
 for(const p of Object.keys(providers))el('provider').append(new Option(p,p));
@@ -63,3 +63,31 @@ el('token').onclick=()=>run(async()=>{el('tokenOut').textContent=(await api('mcp
 el('theme').onclick=()=>{const root=document.documentElement;root.style.colorScheme=(root.style.colorScheme||((matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'))==='dark'?'light':'dark';};
 (async()=>{try{await show('device');}catch(e){if(online)note(e.message);}})();
 setInterval(()=>{if(online&&!document.hidden&&!pending){pending=true;run(async()=>{if(tab==='device')await status();if(tab==='assistant')await tasks();if(tab==='settings')await logs();}).finally(()=>{pending=false;});}},4000);
+
+async function systemReport(){
+ const report=await api('system');
+ const list=el('systemReport');
+ clean(list);
+ for(const [label,value] of Object.entries(report)){
+  const description=typeof value==='boolean' ? (value?'是':'否') : String(value);
+  row(list,label+' · '+description);
+ }
+}
+el('systemButtons').append(button('刷新权限',systemReport));
+for(const [type,title] of [['write','修改系统设置'],['install','安装来源'],['usage','使用情况访问']]){
+ el('systemButtons').append(button(title,async()=>{
+  await api('system/settings',{type});
+  note('已请求打开电视授权页，请用遥控器确认后刷新权限');
+ }));
+}
+for(const restore of [false,true]){
+ const title=restore?'恢复上次备份':'测试写入并恢复';
+ el('systemTest').append(button(title,async()=>{
+  if(!confirm(title+'系统休眠超时？'))return;
+  el('systemResult').textContent='';
+  try{
+   const result=await api('system/test',{confirm:true,restore});
+   el('systemResult').textContent=result.message;
+  }finally{await systemReport();}
+ }));
+}

@@ -16,6 +16,12 @@ public final class Main extends Activity {
   findViewById(R.id.capture).setOnClickListener(v->{if(Capture.active()){Capture.stop();return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}try{startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(),41);}catch(Exception e){toast("系统未提供屏幕共享授权入口");}});
   findViewById(R.id.control).setOnClickListener(v->{if(Controls.available()){Controls.armed=false;toast("远程操作已停止");return;}if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}if(Controls.current==null){try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception e){toast("系统未提供无障碍设置入口");}return;}
    new AlertDialog.Builder(this).setMessage("允许已配对的手机读取当前应用界面并执行手势？").setNegativeButton("取消",null).setPositiveButton("允许",(d,w)->{Controls.armed=true;toast("已允许远程操作");}).show();});
+  findViewById(R.id.rootCheck).setOnClickListener(v->{
+   if(RuntimeService.address.isEmpty()){toast("请先启动服务");return;}
+   if(SystemAccess.executable().isEmpty()){toast("常用路径未发现可执行 su");return;}
+   new AlertDialog.Builder(this).setMessage("向已有的 Root 管理器请求执行一次 id 核验身份。请选择仅本次授权，结果在手机系统权限页查看。")
+    .setNegativeButton("取消",null).setPositiveButton("验证",(dialog,which)->new Thread(SystemAccess::verifyRoot,"identity-check").start()).show();
+  });
   findViewById(R.id.start).setOnClickListener(v->start("start"));
   findViewById(R.id.stop).setOnClickListener(v->{getSharedPreferences("box",0).edit().putBoolean("enabled",false).commit();stopService(new Intent(this,RuntimeService.class));});
   findViewById(R.id.restart).setOnClickListener(v->start("restart"));

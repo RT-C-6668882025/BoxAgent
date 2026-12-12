@@ -22,7 +22,7 @@ final class BoxApi {
  }
  synchronized void log(String s){if(logs.size()>=128)logs.removeFirst();logs.addLast(new java.text.SimpleDateFormat("HH:mm:ss",Locale.CHINA).format(new Date())+"  "+s);}
  synchronized JSONArray logList(){return new JSONArray(logs);}
- void close(){closed=true;pairing.revoke();mcpKeys.revoke();Capture.stop();Controls.armed=false;agent.close();}
+ void close(){closed=true;SystemAccess.cancel();pairing.revoke();mcpKeys.revoke();Capture.stop();Controls.armed=false;agent.close();}
  JSONObject status()throws Exception{
   ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();c.getSystemService(ActivityManager.class).getMemoryInfo(m);
   StatFs disk=new StatFs(c.getFilesDir().getPath());
@@ -77,6 +77,18 @@ final class BoxApi {
   if(!method.equals("POST"))throw new LanHttp.Failure(405,"仅支持 POST");
   Object result;
   switch(path){
+   case "/api/system":result=SystemAccess.report(c);break;
+   case "/api/system/settings":{
+    String type=b.getString("type");
+    Intent page=SystemAccess.settings(c,type);
+    try{c.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+    catch(ActivityNotFoundException|SecurityException e){throw new LanHttp.Failure(409,"固件未开放此授权页面");}
+    log("请求系统授权页面 "+type);result=obj("requested",true);break;}
+   case "/api/system/test":{
+    if(!b.optBoolean("confirm"))throw new LanHttp.Failure(409,"请确认操作");
+    log("系统设置回读与恢复请求");
+    String resultText=SystemAccess.test(c,b.optBoolean("restore"));
+    log(resultText);result=obj("message",resultText);break;}
    case "/api/status":result=status();break;
    case "/api/apps":result=apps();break;
    case "/api/launch/grant":{
@@ -112,7 +124,7 @@ final class BoxApi {
    case "/api/profiles":result=agent.profiles();break;
    case "/api/task":result=agent.submit(b);break;
    case "/api/tasks":result=agent.tasks();break;
-   case "/api/stop":launchGrants.clear();schedules.clear();agent.stop();Controls.armed=false;Capture.stop();log("紧急停止 AI 任务");result=obj("stopped",true);break;
+   case "/api/stop":SystemAccess.cancel();launchGrants.clear();schedules.clear();agent.stop();Controls.armed=false;Capture.stop();log("紧急停止 AI 任务");result=obj("stopped",true);break;
    case "/api/mcp-token":result=obj("token",mcpKeys.issue(now));break;
    case "/mcp":return agent.mcp(b);
    default:throw new LanHttp.Failure(404,"接口不存在");
